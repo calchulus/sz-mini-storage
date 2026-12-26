@@ -68,6 +68,12 @@
   .fallback-svg{width:100%;height:100%}
   .fb-dot{cursor:pointer}
 
+  .langbtn{float:right;background:#12314a;border:1px solid var(--acc);color:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;cursor:pointer}
+  .langbtn:hover{background:#1a4266}
+  .scorechip{font-size:11px;font-weight:700;color:#0b1220;background:#86efac;border-radius:999px;padding:1px 8px;white-space:nowrap}
+  .scorechip.top{background:#fde68a}
+  #verified.active{background:#12314a;border-color:var(--acc);color:#fff;font-weight:600}
+
   details.cmp{margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:0 14px}
   details.cmp summary{cursor:pointer;padding:12px 0;font-size:14px;font-weight:600}
   .brands{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;padding-bottom:14px}
@@ -88,8 +94,9 @@
 </head>
 <body>
 <header>
-  <h1>深圳迷你仓地图 <small>Shenzhen mini-storage — 门店 / 地铁出口 / 每m³价格</small></h1>
-  <p class="sub">考拉仓 33 家 + 安东易 / 大众 / CBD / 乐存乐库 等对比网点。搜索门店、区域、地铁站、出口、线路，点击地图或列表查看指引。</p>
+  <button id="lang" class="langbtn">EN</button>
+  <h1 id="h1">深圳迷你仓地图 <small>Shenzhen mini-storage — 门店 / 地铁出口 / 每m³价格</small></h1>
+  <p class="sub" id="sub">考拉仓 33 家 + 安东易 / 大众 / CBD / 乐存乐库 等对比网点。搜索门店、区域、地铁站、出口、线路，点击地图或列表查看指引。</p>
   <div class="stats" id="stats"></div>
 </header>
 
@@ -106,9 +113,14 @@
       <button class="tbtn" data-tier="3">★ 550m+</button>
       <button class="tbtn" data-tier="4">估算/待核实</button>
     </div>
-    <select id="brand"><option value="">全部品牌</option></select>
-    <select id="district"><option value="">全部区域</option></select>
-    <select id="line"><option value="">全部线路</option></select>
+    <select id="brand"></select>
+    <select id="district"></select>
+    <select id="line"></select>
+    <select id="sort"></select>
+    <select id="maxwalk"></select>
+    <select id="maxprice"></select>
+    <button class="tbtn" id="verified">仅实测</button>
+    <button class="tbtn" id="reset">重置</button>
   </div>
 
   <div class="main">
@@ -121,23 +133,15 @@
         <div id="map"></div>
       </div>
       <div class="legend" id="legend"></div>
-      <p class="note">ⓘ 考拉仓坐标按最近地铁站附近近似放置；其他品牌已用 OpenStreetMap 复核：站名/出口取自全市 1,589 个地铁出入口节点（按真实步行路线选最近出口），线路取自 OSM 线路关系，步行距离用 OSRM 步行路网计算。标 “估” 的条目为园区级坐标，距离按直线 ×1.3 推算。价格均为公开区间参考，以门店报价为准。</p>
+      <p class="note" id="note"></p>
       <details class="cmp" open>
-        <summary>品牌对比 &amp; 覆盖缺口（点击展开/收起）</summary>
+        <summary id="cmpSummary"></summary>
         <div class="brands" id="brands"></div>
         <div class="gapbox" id="gaps"></div>
       </details>
       <details class="cmp">
-        <summary>复核方法 &amp; 数据来源（OpenStreetMap / OSRM）</summary>
-        <div class="gapbox">
-          <b>1. 地铁出入口</b>：Overpass 取深圳全市 1,613 个 <code>railway=subway_entrance</code> 节点，1,589 个匹配到 396 个地铁站（站名）；出口编号取 <code>ref</code>。<br>
-          <b>2. 最近出口</b>：候选按直线距离取前 2 个不同出口，再用 OSRM <code>routed-foot</code> 算真实步行路线，选最短的一条（不是直线最近）。<br>
-          <b>3. 线路</b>：由 <code>route=subway</code> 关系成员反查，2/8 号线按共线段合并显示。<br>
-          <b>4. 门店坐标</b>：按地址中的楼宇/道路名在 OSM 里查同名要素（如“兴华工业大厦8栋”“利嘉大厦”“海连大厦”），44 家中 29 家到楼宇/道路级；其余 16 家为园区级（页面标“估”）。<br>
-          <b>5. 步行距离</b>：29 家楼宇级里 26 家用 OSRM 路线距离（显示 ~xxx m）；园区级或路线绕行异常（>2.6× 直线）的 18 家按直线 ×1.3 推算并标“估”。<br>
-          <b>6. 仍需人工确认</b>：①大众 2020 年老店列表是否在营；②CBD 门牌只公开到路段；③价格均为区间参考。<br>
-          <b>数据许可</b>：© OpenStreetMap contributors (ODbL)；路网 © OSRM。
-        </div>
+        <summary id="methodSummary"></summary>
+        <div class="gapbox" id="methodBody"></div>
       </details>
     </div>
   </div>
@@ -252,51 +256,224 @@ const DATA = [
  {id:602, b:"其他", name:"万物仓（原万科）— 需小程序确认", d:"南山", addr:"公司注册地 桃源街道长源社区（社区仓点位以小程序为准）", st:"—", exit:"—", line:"—", walk:"—", tier:4, price:"¥90–150", lat:22.5800, lng:113.9700, est:true}
 ];
 
+/* ===== I18N ===== */
+let lang = localStorage.getItem("szms-lang")==="en" ? "en" : "zh";
+const EN_B = {"考拉仓":"Kaola Storage","安东易":"AntonYi","大众迷你仓":"Dazhong Mini Storage","CBD迷你仓":"CBD Mini Storage","乐存乐库":"LecunLeku","其他":"Other local"};
+const EN_D = {"罗湖":"Luohu","南山":"Nanshan","福田":"Futian","宝安":"Bao'an","龙华":"Longhua","龙岗":"Longgang","盐田":"Yantian"};
+const EN_ST = {"太安":"Tai'an","南油西":"Nanyou West","沙尾":"Shawei","文锦":"Wenjin","侨香":"Qiaoxiang","布心":"Buxin","南山书城":"Nanshan Book City","购物公园":"Shopping Park","红岭北":"Hongling North","南油":"Nanyou","大新":"Daxin","西乡":"Xixiang","翠竹":"Cuizhu","上塘":"Shangtang","丽山/西丽湖":"Lishan / Xili Lake","东角头":"Dongjiaotou","桃园":"Taoyuan","长龙/布吉":"Changlong / Buji","碧海湾":"Bihai Bay","怡景":"Yijing","红山":"Hongshan","香蜜":"Xiangmi","坪洲":"Pingzhou","石厦/沙尾":"Shixia / Shawei","购物公园/石厦":"Shopping Park / Shixia","茶光":"Chaguang","侨城北":"Qiaocheng North","鹿丹村":"Ludan Village","百旺":"Baiwang","固戍":"Gushu","车公庙":"Chegongmiao","园岭":"Yuanling","高新园":"Hi-Tech Park","尚景":"Shangjing","白石龙":"Baishilong","下沙":"Xiasha","海月":"Haiyue","中山公园":"Zhongshan Park","沙头角":"Shatoujiao","留仙洞":"Liuxiandong","布吉":"Buji","花果山":"Huaguoshan","华强南":"Huaqiang South","八卦岭":"Bagualing","燕南":"Yannan","岗厦北":"Gangxia North","灵芝":"Lingzhi","民治":"Minzhi","莲塘":"Liantang","草埔":"Caopu","水湾":"Shuiwan","湖贝":"Hubei","岗头":"Gangtou","华南城":"South China City"};
+/* id → [English name, English address] */
+const EN_STORE = {
+ 101:["Runchengxin Shopping Plaza","B1, North Bldg, Dongxiao Market, Cuizhu Subdistrict (next to Tai'an Stn Exit B)"],
+ 102:["Huibin Plaza","B1, Huibin Plaza, 3005 Dongbin Rd (next to Nanyou West Stn Exit A)"],
+ 103:["Tiandu Century","Xiangyun Tiandu Century, Xinzhou 3rd St (100m walk from Shawei Stn Exit C)"],
+ 104:["Langju Yufengting","B2, Bldg 2, 1010 Wenjin South Rd (90m walk from Wenjin Stn Exit B)"],
+ 105:["Xianggeliyuan","B1, Bldg E, Xianggeliyuan Estate, Xiangmihu Subdistrict"],
+ 106:["Jinri Jiayuan (Today Garden)","Jinri Jiayuan, 78 Dongchang Rd (Donghu Rd × Dongchang Rd)"],
+ 107:["Binfen Holiday Garden","B1 elevator lobby, Tower A, Binfen Holiday Garden, 112 Nanguang Rd"],
+ 108:["Galaxy International Phase 2","B2, Galaxy International, 269 Fuhua 3rd Rd"],
+ 109:["Hezheng Ruiyuan","B1, East Tower, Hezheng Ruiyuan, 18 Bagua 4th Rd"],
+ 110:["Xinhe Freedom Plaza","B3, Taurus Tower, Xinhe Freedom Plaza, 2088 Nanhai Ave"],
+ 111:["Xiangmi Times","B2, Xiangmi Times Court, 2026 Qiaoxiang Rd"],
+ 112:["Xinde Jiayuan","B2 elevator lobby, Bldg B/D, Xinde Jiayuan, 3001 Qianhai Rd"],
+ 113:["Hezheng Huiyi","B1 Rainbow Mall, left of Gate 9 (390m walk from Xixiang Stn Exit B)"],
+ 114:["Hezheng Rongyue","B2, Bldg 1A, Hezheng Rongyue Estate"],
+ 115:["Qianlong Manhaining South","B1, Bldg 3, Manhaining Garden South, east of Baiyu St × Xinqu Ave"],
+ 116:["Deyi Mingju","B1, Bldg 2, Deyi Mingju, 4221 Xilihu Rd"],
+ 117:["Miyuan (Honey Garden)","B2, Tower B, Miyuan, Xinzhou 3rd St × Xinzhou 8th St"],
+ 118:["Milan Season 2","32 Huaguo Rd"],
+ 119:["Youlin Apartments Phase 3","5 Taoyuan Rd"],
+ 120:["Qianlong Manhaining North","B2, Bldg 2, Manhaining North, east of the Ave × Heping Rd junction"],
+ 121:["Guodu Garden","27 Jinli Rd, Buji"],
+ 122:["CITIC Wanshang Liuzuo","8 Yuehe Rd"],
+ 123:["Jingyuan Building","3034 Aiguo Rd"],
+ 124:["Shuixie Spring Garden","B3, Bldg 10, Shuixie Spring Garden, Lvjing Rd, Minzhi"],
+ 125:["Xiangmiyuan","7087 Beihuan Ave (next to Unit B198, Bldg 1, Xiangmi Yuanzhu)"],
+ 126:["Panlongju","Basement, Bldg C, Panlongju, Zone 58, Xincheng Ave, Xin'an"],
+ 127:["Jingguang Seaview Garden","Storage Unit 13, Bldg A, 50 Xingnan Rd"],
+ 128:["Junlin Tianxia","B2, Tower A, Junlin Tianxia, 30m south of the Golf Club"],
+ 129:["Lvjing 1866 South","B2, Bldg B2, Lvjing 1866 South, Minzhi Subdistrict"],
+ 130:["Guozhanyuan","B1 car park, Guozhanyuan, Jirong Rd, Buji"],
+ 131:["Guodu Golf Garden Phase 2","B2, Basement Tower B, Guodu Golf Garden Ph2, 8 Xinsha Rd"],
+ 132:["Wanmei Garden","B2 basement, Tower A, Bldg 8, Wanmei Garden, Haicheng Rd"],
+ 133:["Boyu Chaguang","Deyun Logistics Bldg, Xili"],
+ 201:["AntonYi · Nanshan Qiaocheng","BM-15, Bldg D, Wisdom Plaza, 4068 Qiaoxiang Rd"],
+ 202:["AntonYi · Luohu","5F, Huatian Industrial Bldg, 34 Yumin Village Rd"],
+ 203:["AntonYi · Longhua","4F, No.70, Zone 1, 5th Industrial Area, Shangfen Community, Minzhi"],
+ 204:["AntonYi · Nanshan","5F, 3185 Nanshan Ave"],
+ 205:["AntonYi · Xili","3F, Niucheng 221 Bldg, Niucheng Village Rd"],
+ 206:["AntonYi · Shekou","Unit 602, Bldg B, Dongjiaotou Industrial Area, Shekou"],
+ 207:["AntonYi · Bao'an","302, 3F, Bldg D, Mingjinhai Industrial Park, Guxing Community, Xixiang"],
+ 208:["AntonYi · Futian","507, 5F, Zhonglian Bldg, 24 Tairan 4th Rd, Shatou Subdistrict"],
+ 209:["AntonYi · Sungang","7F, Bldg 403, Sungang Warehouse, 12 Meiyuan Rd"],
+ 210:["AntonYi · Nanshan Hi-Tech Park","202, 2F, North Tower, BGI Tech, 17 Nanyi Rd, Hi-Tech Park, Yuehai"],
+ 211:["AntonYi · Longgang","4 Longping West Rd, Longcheng Subdistrict"],
+ 301:["Dazhong · Baishilong","AVIC Sunshine Garden, Xinqu Ave × Shilong Rd (listing: 100m from Line 4 Baishilong Stn Exit B)"],
+ 302:["Dazhong · Shazui 3","Lvjing Garden, 3018 Fuqiang Rd (listing: 50m from Line 7 Shawei Stn Exit D)"],
+ 303:["Dazhong · Hongling North","6F, Lijia Bldg, 12 Bagualing 4th Rd"],
+ 304:["Dazhong · Hongling North Smart Storage","5F, Lijia Bldg, 12 Bagualing 4th Rd"],
+ 305:["Dazhong · Chegongmiao","7D, 7F, East Tower, Bldg 210, Tairan 7th Rd, Chegongmiao"],
+ 306:["Dazhong · Haiyue","B1 car park, Tower A, Xiwan Huafu, 266 Zhongxin Rd"],
+ 307:["Dazhong · Qiaoxiang 3","3F, Huake Bldg, Oriental Tech Park, 13 Qiaoshen Rd"],
+ 308:["Dazhong · Majialong","4F, Bldg 15, Majialong Industrial Area, Hongbu Rd"],
+ 309:["Dazhong · Shatoujiao","6F, Dongshun Tianxin Industrial Bldg, 115 Enshang Rd"],
+ 310:["Dazhong · Xili","3F, Bldg H, 1st Industrial Area, Guanlong Village"],
+ 311:["Dazhong · Buji","2F, 100 Baoli Rd, Buji"],
+ 312:["Dazhong · Xinghua","4C, Bldg 8, Xinghua Industrial Bldg, Shekou Industrial 6th Rd"],
+ 313:["Dazhong · Fuxing","B1, Guangdong Border Defence Bldg, Fujing Rd"],
+ 314:["Dazhong · Bagualing 2","6F west side, Bldg 615, Bagualing Industrial Area"],
+ 315:["Dazhong · Huaqiangbei","Unit 676, Huafa Bldg, Zhenxing Rd, Huaqiangbei"],
+ 316:["Dazhong · Caitian","B1, Lianyun Pavilion, Hailian Bldg, Fuzhong Rd (next to CR Vanguard Caitian)"],
+ 317:["Dazhong · Xixiang","307, 3F, Yintian Wenle Business Centre, 4004 Bao'an Ave"],
+ 318:["Dazhong · Minzhi","3F, Shenhui Tech Park, Bulong Rd × Mingzhu Branch Rd"],
+ 319:["Dazhong · Shangchuan","3F, 5 Tongchang Rd, Zone 35"],
+ 320:["Dazhong · Buxin","6F, Anqi Bldg, 1038 Taibai Rd"],
+ 321:["Dazhong · Liantang","6F, Bldg 135, Liantang 1st Industrial Area, Guowei Rd"],
+ 322:["Dazhong · Sungang","2F, South Tower, Bldg 813, Taoyuan Rd × Liyuan Rd, Sungang"],
+ 323:["Dazhong · Caopu","3F east side, Bldg 2, Wancheng Industrial Area, Jindaotian Rd"],
+ 324:["Dazhong · Shekou 1 & 2","3F/4F, Huada Industrial Bldg, Shekou Industrial 3rd Rd"],
+ 401:["CBD · Hongling North","Hongling North Rd (exact unit via mini-program)"],
+ 402:["CBD · Laojie","Shennan East Rd (Laojie shopping area)"],
+ 403:["CBD · Tian'an Cloud Valley","Tian'an Cloud Valley, Bantian"],
+ 404:["CBD · South China City","South China City, Pinghu"],
+ 501:["LecunLeku · Bagualing","4F east side, Bldg 429, Bagualing Industrial Area"],
+ 502:["LecunLeku · Chegongmiao","7F, West Tower, Bldg 205, Zone 2, Tairan Industry & Trade Park, Chegongmiao"],
+ 503:["LecunLeku · Nanshan","3F, Bldg 64, Jinlong Industrial City, Daxin Rd, Majialong"],
+ 504:["LecunLeku · Shekou","2F, Bldg 8, Xinghua Industrial Bldg, Shekou Industrial 6th Rd"],
+ 601:["Haofangbian · Longhua Shangtang","5th Industrial Area, Shangtang East Rd (Uniworld mall area)"],
+ 602:["Wanwucang (ex-Vanke) — confirm via mini-program","Registered: Changyuan Community, Taoyuan Subdistrict (community sites via mini-program)"]
+};
+const EN_BRAND = {
+ "考拉仓":{n:"33 listed (50+ direct stores officially)",price:"¥50–150/m³/mo ref.; 1m³ ≈ ¥200–400/mo",lease:"Monthly, short-term friendly",note:"Largest network, highest metro-exit density (11 stores ≤350m from an exit); no per-store rates published. Coordinates approximated near the nearest metro station."},
+ "安东易":{n:"11 stores (official site)",price:"¥100–180/m³/mo ref.; 1m³ ≈ ¥150–250/mo",lease:"Monthly, long-term discounts",note:"11 official stores; nearest exits verified: Nanshan Ave → Taoyuan Exit F ~99m, Chegongmiao → Chegongmiao Exit J1 ~234m; most others 0.5–1.1km, pickup service available."},
+ "大众迷你仓":{n:"24 stores (2020 list — reverify)",price:"¥100–150/m³/mo ref.; Shekou 1m³ ≈ ¥128/mo",lease:"Monthly, start/stop anytime",note:"Measured: Shekou Xinghua → Huaguoshan Exit A ~126m, Shazui → Shawei Exit C ~112m, Liantang → Liantang Exit A ~157m, Baishilong → Baishilong Exit A ~310m (not the advertised 100m). 2020-era list — confirm before visiting."},
+ "CBD迷你仓":{n:"4 stores (Longgang 2 / Futian 1 / Luohu 1)",price:"Promo ¥66–99/m³/mo; small units from ¥199/mo",lease:"14-day minimum; 20% off for 12-month prepay",note:"Measured exits: South China City Exit A ~95m, Laojie → Hubei Exit E ~100m, Hongling North → Yuanling Exit D ~240m, Tian'an Cloud Valley → Gangtou Exit C2 ~759m. All basement, climate-controlled, mini-program unlock."},
+ "乐存乐库":{n:"4 stores (Bagualing / Chegongmiao / Nanshan / Shekou)",price:"¥3–5/day·m³ ≈ ¥90–150/mo",lease:"7-day minimum",note:"Measured: Xinghua Industrial Bldg (Shekou) → Huaguoshan Exit A ~126m; Bagualing/Chegongmiao/Nanshan are park-level locations, flagged 'est.'. Climate-controlled, mail handling — good for documents/wine/samples."},
+ "其他":{n:"Haofangbian (Longhua Shangtang) and other local operators",price:"¥80–140/m³/mo ref.",lease:"Monthly",note:"Mostly single-store locals; flexible pricing but inspect in person; listings update irregularly."}
+};
+const I18N = {
+ zh:{
+  title:"深圳迷你仓地图 · 门店 / 地铁出口 / 每m³价格",
+  h1:'深圳迷你仓地图 <small>Shenzhen mini-storage — 门店 / 地铁出口 / 每m³价格</small>',
+  sub:"考拉仓 33 家 + 安东易 / 大众 / CBD / 乐存乐库 等对比网点。搜索门店、区域、地铁站、出口、线路，点击地图或列表查看指引。",
+  statStores:"门店", statBrands:"品牌", statDists:"区域", statNear:"出站≤350m",
+  searchPh:"搜索门店 / 地铁站 / 出口 / 区 / 线路 / 品牌…（中英文均可）",
+  tier0:"全部", tier1:"★★★ ≤350m", tier2:"★★ 350–550m", tier3:"★ 550m+", tier4:"估算/待核实",
+  allBrands:"全部品牌", allDistricts:"全部区域", allLines:"全部线路",
+  sort_score:"推荐排序", sort_walk:"步行最近", sort_priceAsc:"价格最低", sort_priceDesc:"价格最高",
+  mw_any:"步行不限", mp_any:"价格不限",
+  verified:"仅实测", reset:"重置", langBtn:"EN",
+  count:(n,m)=>`显示 ${n} / ${m} 家门店`,
+  empty:"没有匹配的门店，试试其他关键词或清除筛选。",
+  priceUnit:"元/m³/月（参考）", est:"估", nearestExit:"就近出口", stn:"站",
+  estWarn:"坐标为街道/园区级近似，去前请按地址核对",
+  note:"ⓘ 考拉仓坐标按最近地铁站附近近似放置；其他品牌已用 OpenStreetMap 复核：站名/出口取自全市 1,589 个地铁出入口节点（按真实步行路线选最近出口），线路取自 OSM 线路关系，步行距离用 OSRM 步行路网计算。标 “估” 的条目为园区级坐标，距离按直线 ×1.3 推算。价格均为公开区间参考，以门店报价为准。推荐分 = 步行距离 + 价格中值 + 实测加成（满分 85），仅供参考。",
+  cmpSummary:"品牌对比 & 覆盖缺口（点击展开/收起）",
+  methodSummary:"复核方法 & 数据来源（OpenStreetMap / OSRM）",
+  methodBody:'<b>1. 地铁出入口</b>：Overpass 取深圳全市 1,613 个 <code>railway=subway_entrance</code> 节点，1,589 个匹配到 396 个地铁站（站名）；出口编号取 <code>ref</code>。<br><b>2. 最近出口</b>：候选按直线距离取前 2 个不同出口，再用 OSRM <code>routed-foot</code> 算真实步行路线，选最短的一条（不是直线最近）。<br><b>3. 线路</b>：由 <code>route=subway</code> 关系成员反查，2/8 号线按共线段合并显示。<br><b>4. 门店坐标</b>：按地址中的楼宇/道路名在 OSM 里查同名要素（如“兴华工业大厦8栋”“利嘉大厦”“海连大厦”），44 家中 29 家到楼宇/道路级；其余 16 家为园区级（页面标“估”）。<br><b>5. 步行距离</b>：29 家楼宇级里 26 家用 OSRM 路线距离（显示 ~xxx m）；园区级或路线绕行异常（>2.6× 直线）的 18 家按直线 ×1.3 推算并标“估”。<br><b>6. 仍需人工确认</b>：①大众 2020 年老店列表是否在营；②CBD 门牌只公开到路段；③价格均为区间参考。<br><b>数据许可</b>：© OpenStreetMap contributors (ODbL)；路网 © OSRM。',
+  gaps:d=>`<b>覆盖度：</b>有网点 ${d.length} 个区（<span>${d.join(" / ")}</span>）。<br><b>无连锁网点：</b>光明、坪山、大鹏、龙华观澜/大浪、宝安沙井/松岗 — 只能选本地仓或“上门取件+集中仓”（顺丰城市迷你仓 2026 起在广深推进，深圳站点未公开）。<br><b>密集区：</b>福田八卦岭–车公庙、南山蛇口–南油–马家龙、罗湖笋岗–布心–莲塘 三带；跨品牌可比的只有这三带。<br><b>复核后的关键发现：</b>非考拉 44 家里 8 家出站 ≤350m（安东易南山大道 桃园F 99m、车公庙 车公庙J1 234m；大众沙嘴 沙尾C 112m、蛇口兴华 花果山A 126m、华强北 燕南C 173m、莲塘 莲塘A 157m；CBD华南城 华南城A 95m；乐存乐库蛇口 花果山A 126m）。<br><b>比价要点：</b>同 1m³ 考拉 ¥200–400/月 vs CBD 小仓 ¥199/月起 & 优惠 ¥66–99/m³ vs 大众蛇口 ¥128/m³ —— 先按地铁口筛，再比“每 m³ × 计费月数（CBD 按 14 天起计）+ 上门搬运费”。`,
+  fbMsg:"地图库未能加载（可能离线）。已切换为示意点位图 —— 搜索与列表仍可用，点击圆点查看指引。",
+  fbHint:"示意点位图（非精确比例）· 点击圆点查看"
+ },
+ en:{
+  title:"Shenzhen Mini-Storage Map · Stores / Metro Exits / ¥ per m³",
+  h1:'Shenzhen Mini-Storage Map <small>stores · metro exits · price per m³</small>',
+  sub:"33 Kaola Storage locations + AntonYi / Dazhong / CBD / LecunLeku and local operators. Search stores, districts, metro stations, exits and lines; click the map or a card for details.",
+  statStores:"stores", statBrands:"brands", statDists:"districts", statNear:"≤350m from exit",
+  searchPh:"Search store / station / exit / district / line / brand… (EN or 中文)",
+  tier0:"All", tier1:"★★★ ≤350m", tier2:"★★ 350–550m", tier3:"★ 550m+", tier4:"Estimated / unverified",
+  allBrands:"All brands", allDistricts:"All districts", allLines:"All lines",
+  sort_score:"Recommended", sort_walk:"Nearest walk", sort_priceAsc:"Cheapest first", sort_priceDesc:"Priciest first",
+  mw_any:"Any walk", mp_any:"Any price",
+  verified:"Verified only", reset:"Reset", langBtn:"中文",
+  count:(n,m)=>`Showing ${n} of ${m} stores`,
+  empty:"No matching stores — try other keywords or reset the filters.",
+  priceUnit:"/m³/mo (ref.)", est:"est.", nearestExit:"nearest exit", stn:" Stn",
+  estWarn:"Coordinates are street/park-level approximations — check the address before visiting",
+  note:"ⓘ Kaola coordinates are approximated near the nearest metro station; other brands were verified against OpenStreetMap: station/exit from 1,589 subway-entrance nodes citywide (nearest exit chosen by real walking route), lines from OSM route relations, walk distances via OSRM foot routing. Entries flagged 'est.' use park-level coordinates with straight-line ×1.3 estimates. Prices are public-range references — confirm with the store. Recommended score = walk distance + midpoint price + verified bonus (max 85), indicative only.",
+  cmpSummary:"Brand comparison & coverage gaps (click to expand/collapse)",
+  methodSummary:"Verification method & data sources (OpenStreetMap / OSRM)",
+  methodBody:'<b>1. Subway entrances</b>: Overpass pull of all 1,613 <code>railway=subway_entrance</code> nodes in Shenzhen; 1,589 matched to 396 stations; exit letter from <code>ref</code>.<br><b>2. Nearest exit</b>: the two nearest distinct exits by straight line are both routed with OSRM <code>routed-foot</code>; the shorter walking route wins (not straight-line nearest).<br><b>3. Lines</b>: derived from <code>route=subway</code> relation members; Lines 2/8 shown merged where they run through.<br><b>4. Store coordinates</b>: building/road names from addresses looked up in OSM (e.g. Xinghua Industrial Bldg 8, Lijia Bldg, Hailian Bldg); 29 of 44 at building/road level, the other 16 park-level (flagged "est.").<br><b>5. Walk distance</b>: 26 of the 29 building-level stores use OSRM routed distance (~xxx m); park-level points or implausible detours (>2.6× straight line) fall back to straight-line ×1.3 and stay flagged "est.".<br><b>6. Still to confirm manually</b>: ① whether the 2020-era Dazhong stores still operate; ② CBD publishes only road names; ③ all prices are range references.<br><b>Data licence</b>: © OpenStreetMap contributors (ODbL); routing © OSRM.',
+  gaps:d=>`<b>Coverage:</b> chain stores in ${d.length} districts (<span>${d.join(" / ")}</span>).<br><b>No chain stores:</b> Guangming, Pingshan, Dapeng, Longhua Guanlan/Dalang, Bao'an Shajing/Songgang — local operators or "pickup + central warehouse" only (SF City Mini Storage is expanding across Guangzhou/Shenzhen from 2026; Shenzhen sites not yet public).<br><b>Dense bands:</b> Futian Bagualing–Chegongmiao, Nanshan Shekou–Nanyou–Majialong, Luohu Sungang–Buxin–Liantang — only these three bands allow cross-brand comparison.<br><b>Key verified findings:</b> of 44 non-Kaola stores, 8 are ≤350m from an exit (AntonYi Nanshan Ave → Taoyuan F 99m, Chegongmiao → Chegongmiao J1 234m; Dazhong Shazui → Shawei C 112m, Shekou Xinghua → Huaguoshan A 126m, Huaqiangbei → Yannan C 173m, Liantang → Liantang A 157m; CBD South China City → South China City A 95m; LecunLeku Shekou → Huaguoshan A 126m).<br><b>Price comparison:</b> for the same 1m³ — Kaola ¥200–400/mo vs CBD small unit from ¥199/mo & promo ¥66–99/m³ vs Dazhong Shekou ¥128/m³. Filter by metro exit first, then compare "per m³ × billed months (CBD bills from 14 days) + pickup fees".`,
+  fbMsg:"Map library failed to load (possibly offline). Switched to a schematic dot map — search and list still work; click a dot for details.",
+  fbHint:"Schematic dot map (not to scale) · click a dot"
+ }
+};
+const t = k => I18N[lang][k];
+const brandName = b => lang==="en" ? (EN_B[b]||b) : b;
+const distName = d => lang==="en" ? (EN_D[d]||d) : d;
+const storeName = s => lang==="en" ? ((EN_STORE[s.id]||[])[0]||s.name) : s.name;
+const storeAddr = s => lang==="en" ? ((EN_STORE[s.id]||[])[1]||s.addr) : s.addr;
+const stName = s => lang==="en" ? (EN_ST[s.st]||s.st) : s.st;
+const exitLabel = s => !s.exit||s.exit==="—" ? "" : (lang==="en" ? "Exit "+s.exit.replace(/口$/,"") : s.exit);
+const walkLabel = s => lang==="en" ? s.walk.replace(/（估）/g,"(est.)").replace(/(\d+)分/g,"$1 min") : s.walk;
+
+/* ===== SCORING HELPERS ===== */
+function walkMeters(s){
+  const m=(s.walk||"").match(/([\d.]+)(?:[–-]([\d.]+))?\s*(km|m)/);
+  if(!m) return null;
+  const a=parseFloat(m[1]), b=m[2]?parseFloat(m[2]):a;
+  let v=(a+b)/2; if(m[3]==="km") v*=1000; return v;
+}
+function priceMid(s){
+  const m=(s.price||"").match(/(\d+)(?:[–-](\d+))?/);
+  if(!m) return 999;
+  const a=+m[1], b=m[2]?+m[2]:a; return (a+b)/2;
+}
+function score(s){
+  const w=walkMeters(s), p=priceMid(s);
+  const ws=w==null?0:Math.max(0,40-w/25);
+  const ps=Math.max(0,30-(p-55)/3);
+  const v=(s.tier!==4&&!s.est)?15:0;
+  return Math.round(ws+ps+v);
+}
+
 /* ===== STATE ===== */
-const state = {q:"", tier:0, brand:"", district:"", line:""};
+const state = {q:"", tier:0, brand:"", district:"", line:"", sort:"score", maxWalk:0, maxPrice:0, verified:false};
 const $ = id => document.getElementById(id);
 const elList=$("list"), elCount=$("count"), elStats=$("stats"), elMap=$("map");
 
 /* ===== HEADER STATS ===== */
-(function stats(){
+function renderStats(){
   const total=DATA.length, near=DATA.filter(s=>s.tier===1).length;
   const brands=new Set(DATA.map(s=>s.b)).size, dists=new Set(DATA.map(s=>s.d)).size;
   elStats.innerHTML =
-    `<div class="stat"><b>${total}</b>门店</div>
-     <div class="stat"><b>${brands}</b>品牌</div>
-     <div class="stat"><b>${dists}</b>区域</div>
-     <div class="stat"><b>${near}</b>考拉出站≤350m</div>`;
-})();
+    `<div class="stat"><b>${total}</b>${t("statStores")}</div>
+     <div class="stat"><b>${brands}</b>${t("statBrands")}</div>
+     <div class="stat"><b>${dists}</b>${t("statDists")}</div>
+     <div class="stat"><b>${near}</b>${t("statNear")}</div>`;
+}
 
 /* ===== LEGEND + BRAND CARDS ===== */
-(function legend(){
-  $("legend").innerHTML = Object.keys(BCOLOR).map(b=>`<span><i class="sw" style="background:${BCOLOR[b]}"></i>${b}</span>`).join("");
-  $("brands").innerHTML = BRAND_INFO.map(x=>`<div class="bcard">
-      <h4><i class="sw" style="background:${BCOLOR[x.b]}"></i>${x.b}</h4>
-      <div><b>${x.n}</b></div>
-      <div style="margin-top:4px">💰 ${x.price}</div>
-      <div style="margin-top:4px">📄 ${x.lease}</div>
-      <div class="meta">${x.note}</div>
-    </div>`).join("");
-  const dists=[...new Set(DATA.map(s=>s.d))].sort();
-  $("gaps").innerHTML = `<b>覆盖度：</b>有网点 ${dists.length} 个区（<span>${dists.join(" / ")}</span>）。<br>
-    <b>无连锁网点：</b>光明、坪山、大鹏、龙华观澜/大浪、宝安沙井/松岗 — 只能选本地仓或“上门取件+集中仓”（顺丰城市迷你仓 2026 起在广深推进，深圳站点未公开）。<br>
-    <b>密集区：</b>福田八卦岭–车公庙、南山蛇口–南油–马家龙、罗湖笋岗–布心–莲塘 三带；跨品牌可比的只有这三带。<br>
-    <b>复核后的关键发现：</b>非考拉 44 家里 8 家出站 ≤350m（安东易南山大道 桃园F 99m、车公庙 车公庙J1 234m；大众沙嘴 沙尾C 112m、蛇口兴华 花果山A 126m、华强北 燕南C 173m、莲塘 莲塘A 157m；CBD华南城 华南城A 95m；乐存乐库蛇口 花果山A 126m）。<br>
-    <b>比价要点：</b>同 1m³ 考拉 ¥200–400/月 vs CBD 小仓 ¥199/月起 & 优惠 ¥66–99/m³ vs 大众蛇口 ¥128/m³ —— 先按地铁口筛，再比“每 m³ × 计费月数（CBD 按 14 天起计）+ 上门搬运费”。`;
-})();
+function renderLegendBrands(){
+  $("legend").innerHTML = Object.keys(BCOLOR).map(b=>`<span><i class="sw" style="background:${BCOLOR[b]}"></i>${brandName(b)}</span>`).join("");
+  $("brands").innerHTML = BRAND_INFO.map(x=>{
+    const e=lang==="en"?(EN_BRAND[x.b]||{}):{};
+    return `<div class="bcard">
+      <h4><i class="sw" style="background:${BCOLOR[x.b]}"></i>${brandName(x.b)}</h4>
+      <div><b>${e.n||x.n}</b></div>
+      <div style="margin-top:4px">💰 ${e.price||x.price}</div>
+      <div style="margin-top:4px">📄 ${e.lease||x.lease}</div>
+      <div class="meta">${e.note||x.note}</div>
+    </div>`;}).join("");
+  const dists=[...new Set(DATA.map(s=>s.d))].sort().map(distName);
+  $("gaps").innerHTML = t("gaps")(dists);
+}
 
 /* ===== BUILD FILTERS ===== */
-(function buildFilters(){
-  const ds=[...new Set(DATA.map(s=>s.d))];
-  const dsel=$("district");
-  ds.forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=x;dsel.appendChild(o);});
-  const bsel=$("brand");
-  Object.keys(BCOLOR).forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=x;bsel.appendChild(o);});
+function buildFilters(){
+  const fill=(sel,opts,cur)=>{
+    sel.innerHTML="";
+    opts.forEach(([v,txt])=>{const o=document.createElement("option");o.value=v;o.textContent=txt;sel.appendChild(o);});
+    sel.value=cur;
+  };
+  fill($("brand"),[["",t("allBrands")],...Object.keys(BCOLOR).map(b=>[b,brandName(b)])],state.brand);
+  fill($("district"),[["",t("allDistricts")],...[...new Set(DATA.map(s=>s.d))].map(d=>[d,distName(d)])],state.district);
   const lines=[...new Set(DATA.flatMap(s=>s.line.split("/")))].filter(x=>x!=="—").sort((a,b)=>a-b);
-  const lsel=$("line");
-  lines.forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent="Line "+x;lsel.appendChild(o);});
-})();
+  fill($("line"),[["",t("allLines")],...lines.map(x=>[x,"Line "+x])],state.line);
+  fill($("sort"),[["score",t("sort_score")],["walk",t("sort_walk")],["priceAsc",t("sort_priceAsc")],["priceDesc",t("sort_priceDesc")]],state.sort);
+  fill($("maxwalk"),[["0",t("mw_any")],["350","≤350m"],["550","≤550m"],["1000","≤1km"]],String(state.maxWalk));
+  fill($("maxprice"),[["0",t("mp_any")],["100","≤¥100/m³"],["130","≤¥130/m³"],["150","≤¥150/m³"]],String(state.maxPrice));
+}
 
 /* ===== FILTER MATCH ===== */
 function matches(s){
@@ -304,24 +481,31 @@ function matches(s){
   if(state.brand && s.b!==state.brand) return false;
   if(state.district && s.d!==state.district) return false;
   if(state.line && !s.line.split("/").includes(state.line)) return false;
+  if(state.maxWalk){const w=walkMeters(s); if(w==null||w>state.maxWalk) return false;}
+  if(state.maxPrice && priceMid(s)>state.maxPrice) return false;
+  if(state.verified && (s.tier===4||s.est)) return false;
   if(state.q){
-    const hay=[s.name,s.b,s.d,s.addr,s.st,s.exit,s.line,s.price,s.walk].join(" ").toLowerCase();
+    const en=EN_STORE[s.id]||[];
+    const hay=[s.name,s.b,s.d,s.addr,s.st,s.exit,s.line,s.price,s.walk,
+      en[0],en[1],EN_B[s.b],EN_D[s.d],EN_ST[s.st]].join(" ").toLowerCase();
     if(!hay.includes(state.q.toLowerCase())) return false;
   }
   return true;
 }
 
 /* ===== CARD HTML ===== */
-function cardHTML(s){
+function cardHTML(s,rank){
   const bc=BCOLOR[s.b]||"#94a3b8";
-  const exit = s.exit && s.exit!=="—" ? `· <span class="exit">${s.exit}</span>` : "";
-  const est = s.est ? `<span class="estflag">估</span>` : "";
+  const ex=exitLabel(s);
+  const exit = ex ? `· <span class="exit">${ex}</span>` : "";
+  const est = s.est ? `<span class="estflag">${t("est")}</span>` : "";
+  const chip = state.sort==="score" ? `<span class="scorechip${rank<3?" top":""}">${rank<3?"🏅 ":""}#${rank+1} · ${score(s)}</span>` : "";
   return `<div class="card" data-id="${s.id}" style="border-left-color:${bc}">
-    <div class="top"><span class="brandtag" style="background:${bc}">${s.b}</span><span class="dist">${s.d}</span></div>
-    <h3>${s.name}${est}</h3>
-    <div class="metro">🚇 <b>${s.st}</b> ${exit} · Line ${s.line} <span class="walk">${s.walk}</span></div>
-    <div class="pricerow">💰 ${s.price} 元/m³/月（参考）</div>
-    <div class="addr">${s.addr}</div>
+    <div class="top"><span class="brandtag" style="background:${bc}">${brandName(s.b)}</span><span class="dist">${distName(s.d)}</span>${chip}</div>
+    <h3>${storeName(s)}${est}</h3>
+    <div class="metro">🚇 <b>${stName(s)}</b> ${exit} · Line ${s.line} <span class="walk">${walkLabel(s)}</span></div>
+    <div class="pricerow">💰 ${s.price} ${t("priceUnit")}</div>
+    <div class="addr">${storeAddr(s)}</div>
   </div>`;
 }
 
@@ -349,17 +533,18 @@ function initMap(){
 }
 function popupHTML(s){
   const bc=BCOLOR[s.b]||"#94a3b8";
-  const exit = s.exit && s.exit!=="—" ? ` · ${s.exit}` : " · 就近出口";
-  return `<b>${s.name}</b><br><span style="background:${bc};color:#0b1220;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700">${s.b}</span><br>
-    🚇 <span class="pop-m">${s.st}站${exit}</span> · Line ${s.line}<br>
-    🚶 ${s.walk}<br>
-    💰 ${s.price} 元/m³/月（参考）<br>
-    <span style="color:#64748b">${s.d} · ${s.addr}</span>${s.est?'<br><span style="color:#f59e0b;font-size:11.5px">坐标为街道/园区级近似，去前请按地址核对</span>':''}`;
+  const ex=exitLabel(s);
+  const exit = ex ? ` · ${ex}` : ` · ${t("nearestExit")}`;
+  return `<b>${storeName(s)}</b><br><span style="background:${bc};color:#0b1220;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700">${brandName(s.b)}</span><br>
+    🚇 <span class="pop-m">${stName(s)}${lang==="en"?"":"站"}${exit}</span> · Line ${s.line}<br>
+    🚶 ${walkLabel(s)}<br>
+    💰 ${s.price} ${t("priceUnit")}<br>
+    <span style="color:#64748b">${distName(s.d)} · ${storeAddr(s)}</span>${s.est?`<br><span style="color:#f59e0b;font-size:11.5px">${t("estWarn")}</span>`:''}`;
 }
 
 /* ===== FALLBACK SVG MAP ===== */
 function renderFallback(){
-  elMap.innerHTML='<div style="padding:18px;color:#96a6bd;font-size:13px">地图库未能加载（可能离线）。已切换为示意点位图 —— 搜索与列表仍可用，点击圆点查看指引。</div><div id="fbWrap" style="height:calc(100% - 60px)"></div>';
+  elMap.innerHTML=`<div style="padding:18px;color:#96a6bd;font-size:13px">${t("fbMsg")}</div><div id="fbWrap" style="height:calc(100% - 60px)"></div>`;
   elMap.style.background="#0e1729";
 }
 function fallbackUpdate(list){
@@ -380,7 +565,7 @@ function fallbackUpdate(list){
   });
   wrap.innerHTML=`<svg class="fallback-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
      <rect x="0" y="0" width="${W}" height="${H}" fill="#0e1729"/>
-     <text x="${pad}" y="26" fill="#5b6b82" font-size="13">示意点位图（非精确比例）· 点击圆点查看</text>
+     <text x="${pad}" y="26" fill="#5b6b82" font-size="13">${t("fbHint")}</text>
      ${dots}
    </svg><div id="fbInfo" style="position:absolute;left:12px;bottom:12px;max-width:70%;background:#12233f;border:1px solid #2b3a55;border-radius:10px;padding:10px 12px;font-size:12.5px;display:none"></div>`;
   wrap.querySelectorAll(".fb-dot").forEach(c=>{
@@ -388,17 +573,23 @@ function fallbackUpdate(list){
       const s=DATA.find(z=>z.id==c.getAttribute("data-id"));
       const info=document.getElementById("fbInfo");
       info.style.display="block";
-      info.innerHTML=`<b>${s.name}</b> · ${s.b}<br>🚇 ${s.st}站${s.exit&&s.exit!=="—"?" · "+s.exit:""} · Line ${s.line}<br>🚶 ${s.walk} · 💰 ${s.price} 元/m³/月<br><span style="color:#94a3b8">${s.addr}</span>`;
+      info.innerHTML=`<b>${storeName(s)}</b> · ${brandName(s.b)}<br>🚇 ${stName(s)}${lang==="en"?"":"站"}${exitLabel(s)?" · "+exitLabel(s):""} · Line ${s.line}<br>🚶 ${walkLabel(s)} · 💰 ${s.price} ${t("priceUnit")}<br><span style="color:#94a3b8">${storeAddr(s)}</span>`;
       highlight(s.id,false);
     });
   });
 }
 
 /* ===== RENDER ===== */
+const SORTERS = {
+  score:(a,b)=>score(b)-score(a)||(walkMeters(a)??1e9)-(walkMeters(b)??1e9),
+  walk:(a,b)=>(walkMeters(a)??1e9)-(walkMeters(b)??1e9),
+  priceAsc:(a,b)=>priceMid(a)-priceMid(b),
+  priceDesc:(a,b)=>priceMid(b)-priceMid(a)
+};
 function render(){
-  const list=DATA.filter(matches);
-  elCount.textContent=`显示 ${list.length} / ${DATA.length} 家门店`;
-  elList.innerHTML=list.length?list.map(cardHTML).join(""):`<div class="empty">没有匹配的门店，试试其他关键词或清除筛选。</div>`;
+  const list=DATA.filter(matches).sort(SORTERS[state.sort]||SORTERS.score);
+  elCount.textContent=t("count")(list.length,DATA.length);
+  elList.innerHTML=list.length?list.map((s,i)=>cardHTML(s,i)).join(""):`<div class="empty">${t("empty")}</div>`;
   if(mapReady){
     layer.clearLayers();
     list.forEach(s=>layer.addLayer(markers[s.id]));
@@ -425,6 +616,22 @@ $("q").addEventListener("input",e=>{state.q=e.target.value.trim();render();});
 $("brand").addEventListener("change",e=>{state.brand=e.target.value;render();});
 $("district").addEventListener("change",e=>{state.district=e.target.value;render();});
 $("line").addEventListener("change",e=>{state.line=e.target.value;render();});
+$("sort").addEventListener("change",e=>{state.sort=e.target.value;render();});
+$("maxwalk").addEventListener("change",e=>{state.maxWalk=parseInt(e.target.value,10);render();});
+$("maxprice").addEventListener("change",e=>{state.maxPrice=parseInt(e.target.value,10);render();});
+$("verified").addEventListener("click",()=>{
+  state.verified=!state.verified;
+  $("verified").classList.toggle("active",state.verified);
+  render();
+});
+$("reset").addEventListener("click",()=>{
+  Object.assign(state,{q:"",tier:0,brand:"",district:"",line:"",sort:"score",maxWalk:0,maxPrice:0,verified:false});
+  $("q").value="";
+  $("verified").classList.remove("active");
+  document.querySelectorAll("#tiers .tbtn").forEach(x=>x.classList.toggle("active",x.dataset.tier==="0"));
+  buildFilters();
+  render();
+});
 $("tiers").addEventListener("click",e=>{
   const b=e.target.closest(".tbtn"); if(!b) return;
   document.querySelectorAll("#tiers .tbtn").forEach(x=>x.classList.remove("active"));
@@ -437,9 +644,36 @@ elList.addEventListener("click",e=>{
   highlight(parseInt(c.dataset.id,10), true);
 });
 
+/* ===== LANGUAGE ===== */
+function applyLang(){
+  document.documentElement.lang = lang==="en" ? "en" : "zh-CN";
+  document.title = t("title");
+  $("lang").textContent = t("langBtn");
+  $("h1").innerHTML = t("h1");
+  $("sub").textContent = t("sub");
+  $("q").placeholder = t("searchPh");
+  document.querySelectorAll("#tiers .tbtn").forEach(b=>{b.textContent=t("tier"+b.dataset.tier);});
+  $("verified").textContent = t("verified");
+  $("reset").textContent = t("reset");
+  $("note").textContent = t("note");
+  $("cmpSummary").textContent = t("cmpSummary");
+  $("methodSummary").textContent = t("methodSummary");
+  $("methodBody").innerHTML = t("methodBody");
+  renderStats();
+  renderLegendBrands();
+  buildFilters();
+  if(mapReady) DATA.forEach(s=>markers[s.id].setPopupContent(popupHTML(s)));
+  render();
+}
+$("lang").addEventListener("click",()=>{
+  lang = lang==="en" ? "zh" : "en";
+  localStorage.setItem("szms-lang",lang);
+  applyLang();
+});
+
 /* ===== INIT ===== */
 initMap();
-render();
+applyLang();
 </script>
 </body>
 </html>

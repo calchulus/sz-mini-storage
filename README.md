@@ -9,6 +9,8 @@ SVG dot map and search/filter/list keep working.
 
 ## Features
 
+- **Bilingual 中文 / English** — toggle at the top right (choice remembered via localStorage). All 78 store names + addresses, stations, exits, brand cards, notes and methodology are translated; search matches both languages in either mode.
+- **Ranking & shortlisting** — default "Recommended" sort scores every store (walk distance + midpoint price + verified bonus, max 85) and badges the top 3 🏅; also sort by nearest walk / cheapest / priciest. Extra filters: max walk (≤350m / ≤550m / ≤1km), max price (≤¥100 / ¥130 / ¥150 per m³/mo midpoint), "Verified only" (hides estimated/unverified entries), and one-click Reset.
 - Full-text search over store name, brand, district, address, metro station, exit, line, price, walk distance
 - Filters: metro-distance tier (★★★ ≤350m / ★★ 350–550m / ★ 550m+ / estimated), brand, district, metro line
 - Leaflet map with brand-coloured markers, popups showing nearest metro station + exit, walk distance, ¥/m³/month reference price and address

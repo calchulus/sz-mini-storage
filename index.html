@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>深圳迷你仓地图 · 门店 / 地铁出口 / 每m³价格</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#0b1220; --panel:#161f33; --panel2:#1b2740; --line:#2b3a55;
+    --txt:#e6edf7; --muted:#96a6bd; --acc:#38bdf8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(1200px 600px at 20% -10%,#12233f,#0b1220 60%);color:var(--txt);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",Arial,sans-serif;line-height:1.45}
+  header{padding:18px 20px 6px;max-width:1400px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 4px;letter-spacing:.2px}
+  h1 small{font-size:12px;color:var(--muted);font-weight:500}
+  .sub{font-size:12.5px;color:var(--muted);margin:0}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px}
+  .stat b{font-size:15px;color:#fff;margin-right:4px}
+  .wrap{max-width:1400px;margin:0 auto;padding:8px 20px 30px}
+
+  .toolbar{position:sticky;top:0;z-index:500;background:rgba(11,18,32,.92);backdrop-filter:blur(6px);
+           border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .search{flex:1 1 260px;display:flex;align-items:center;gap:8px;background:#0f1a2e;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+  .search input{flex:1;background:transparent;border:0;outline:none;color:var(--txt);font-size:14px}
+  .search svg{opacity:.6}
+  select{background:#0f1a2e;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:8px 10px;font-size:13px}
+  .tiers{display:flex;gap:6px;flex-wrap:wrap}
+  .tbtn{background:#0f1a2e;border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:7px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .tbtn:hover{border-color:#4c6b93}
+  .tbtn.active{background:#12314a;border-color:var(--acc);color:#fff;font-weight:600}
+  .tbtn .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+
+  .main{display:grid;grid-template-columns:400px 1fr;gap:14px;align-items:start}
+  .list{max-height:78vh;overflow:auto;padding-right:4px}
+  .list::-webkit-scrollbar{width:8px}.list::-webkit-scrollbar-thumb{background:#2c3f5e;border-radius:8px}
+  .count{font-size:12px;color:var(--muted);margin:0 0 8px 2px}
+  .card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--muted);border-radius:12px;padding:11px 12px;margin-bottom:10px;cursor:pointer;transition:border-color .15s,transform .1s}
+  .card:hover{border-color:#4c6b93;transform:translateY(-1px)}
+  .card.active{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+  .card .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .brandtag{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;color:#0b1220}
+  .dist{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+  .card h3{font-size:14.5px;margin:6px 0 4px}
+  .metro{font-size:12.5px;color:#cfe6ff}
+  .metro b{color:#fff}
+  .metro .exit{background:#12314a;border-radius:5px;padding:0 5px;font-size:11px}
+  .walk{color:#86efac;font-weight:600;margin-left:4px}
+  .pricerow{font-size:12.5px;color:#fde68a;margin-top:4px}
+  .addr{font-size:11.5px;color:var(--muted);margin-top:5px}
+  .estflag{font-size:10.5px;color:#fbbf24;border:1px solid #5b4a1f;border-radius:5px;padding:0 5px;margin-left:6px}
+  .empty{color:var(--muted);font-size:13px;padding:24px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+
+  .mapcol{position:sticky;top:94px}
+  #map{height:74vh;min-height:420px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0e1729}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .sw{width:11px;height:11px;border-radius:50%;display:inline-block}
+  .note{font-size:11.5px;color:var(--muted);margin-top:8px}
+  .mapmsg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--muted)}
+  .leaflet-popup-content{font-size:13px;line-height:1.5}
+  .leaflet-popup-content b{font-size:14px}
+  .pop-m{color:#0b4f6c}
+  .fallback-svg{width:100%;height:100%}
+  .fb-dot{cursor:pointer}
+
+  details.cmp{margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:0 14px}
+  details.cmp summary{cursor:pointer;padding:12px 0;font-size:14px;font-weight:600}
+  .brands{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;padding-bottom:14px}
+  .bcard{border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:var(--panel2);font-size:12.5px}
+  .bcard h4{margin:0 0 6px;font-size:13.5px;display:flex;align-items:center;gap:6px}
+  .bcard .meta{color:var(--muted);font-size:11.5px;margin-top:6px}
+  .bcard b{color:#fff}
+  .gapbox{margin:0 0 14px;border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:var(--panel2);font-size:12.5px;color:var(--muted)}
+  .gapbox b{color:var(--txt)}
+
+  @media(max-width:900px){
+    .main{grid-template-columns:1fr}
+    .mapcol{position:static}
+    #map{height:60vh}
+    .list{max-height:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>深圳迷你仓地图 <small>Shenzhen mini-storage — 门店 / 地铁出口 / 每m³价格</small></h1>
+  <p class="sub">考拉仓 33 家 + 安东易 / 大众 / CBD / 乐存乐库 等对比网点。搜索门店、区域、地铁站、出口、线路，点击地图或列表查看指引。</p>
+  <div class="stats" id="stats"></div>
+</header>
+
+<div class="wrap">
+  <div class="toolbar">
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9fb3cc" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="q" type="text" placeholder="搜索门店 / 地铁站 / 出口 / 区 / 线路 / 品牌…">
+    </div>
+    <div class="tiers" id="tiers">
+      <button class="tbtn active" data-tier="0">全部</button>
+      <button class="tbtn" data-tier="1">★★★ ≤350m</button>
+      <button class="tbtn" data-tier="2">★★ 350–550m</button>
+      <button class="tbtn" data-tier="3">★ 550m+</button>
+      <button class="tbtn" data-tier="4">估算/待核实</button>
+    </div>
+    <select id="brand"><option value="">全部品牌</option></select>
+    <select id="district"><option value="">全部区域</option></select>
+    <select id="line"><option value="">全部线路</option></select>
+  </div>
+
+  <div class="main">
+    <div>
+      <div class="count" id="count"></div>
+      <div class="list" id="list"></div>
+    </div>
+    <div class="mapcol">
+      <div style="position:relative">
+        <div id="map"></div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <p class="note">ⓘ 考拉仓坐标按最近地铁站附近近似放置；其他品牌坐标为街道/园区级近似（标有“估”），需按地址复核。步行距离为地图/物业数据估算。价格：品牌均不公开逐店报价，此处为公开区间参考，以门店报价为准。</p>
+      <details class="cmp" open>
+        <summary>品牌对比 &amp; 覆盖缺口（点击展开/收起）</summary>
+        <div class="brands" id="brands"></div>
+        <div class="gapbox" id="gaps"></div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="window.__leafletFailed=true"></script>
+<script>
+/* ===== BRANDS ===== */
+const BCOLOR = {"考拉仓":"#22c55e","安东易":"#38bdf8","大众迷你仓":"#f59e0b","CBD迷你仓":"#a78bfa","乐存乐库":"#fb7185","其他":"#94a3b8"};
+const BRAND_INFO = [
+  {b:"考拉仓", n:"33 家列出（官方 50+ 直营）", price:"¥50–150/m³/月参考；1m³ 约 ¥200–400/月", lease:"按月，短租友好", note:"网点最多、地铁口密度最高（11 家出站 ≤350m）；不公开逐店价。"},
+  {b:"安东易", n:"11 家（官网位置分布）", price:"¥100–180/m³/月参考；1m³ 约 ¥150–250/月", lease:"按月，长租有折扣", note:"多在地铁 1–2 公里工业/办公楼，可上门搬运；蛇口/西丽/高新园/车公庙覆盖好。"},
+  {b:"大众迷你仓", n:"24 家（2020 年列表，需复核）", price:"¥100–150/m³/月参考；蛇口 1m³ ≈ ¥128/月", lease:"按月，随时起租退租", note:"深圳 2011 年起做的老牌，网点从蛇口到莲塘/沙头角都有，社区仓属性强；部分老店可能已调整。"},
+  {b:"CBD迷你仓", n:"4 家（龙岗 2 / 福田 1 / 罗湖 1）", price:"优惠价 ¥66–99/m³/月；小仓 ¥199/月起", lease:"最低 14 天起租，预付 12 月 8 折", note:"全地下层、控温控湿，小程序开锁；深圳覆盖最窄，适合龙岗/红岭北/老街顺路。"},
+  {b:"乐存乐库", n:"4 家（八卦岭/车公庙/南山/蛇口）", price:"¥3–5/天·m³ ≈ ¥90–150/月", lease:"7 天起租", note:"恒温恒湿、可代收代发，适合文件/红酒/样品，规模小但老客多。"},
+  {b:"其他", n:"好方便（龙华上塘）等本地仓", price:"¥80–140/m³/月参考", lease:"按月", note:"本地单店为主，价格灵活但需实地看仓；信息更新不稳定。"}
+];
+
+/* ===== DATA =====
+   b=品牌, d=区, st=最近地铁站, exit=最近出口, line=线路, walk=步行距离, tier=1/2/3 实测档 4=估算,
+   price=每m³每月参考, lat/lng=近似坐标, est=非考拉品牌（坐标/距离为估算）
+*/
+const DATA = [
+ /* ---------- 考拉仓 33 ---------- */
+ {id:101, b:"考拉仓", name:"润城信购物广场店", d:"罗湖", addr:"翠竹街道东晓综合市场北楼负一层（太安地铁站B口旁）", st:"太安", exit:"B口", line:"5/7", walk:"~50–100m", tier:1, price:"¥90–150", lat:22.5577, lng:114.1303},
+ {id:102, b:"考拉仓", name:"汇宾广场店", d:"南山", addr:"东滨路3005号汇宾广场B1（南油西地铁站A口旁）", st:"南油西", exit:"A口", line:"9", walk:"~100m", tier:1, price:"¥100–150", lat:22.5120, lng:113.9175},
+ {id:103, b:"考拉仓", name:"天都世纪店", d:"福田", addr:"新洲三街祥云天都世纪（沙尾地铁站C口步行100米）", st:"沙尾", exit:"C口", line:"7", walk:"~100m", tier:1, price:"¥100–150", lat:22.5290, lng:114.0438},
+ {id:104, b:"考拉仓", name:"朗钜御风庭店", d:"罗湖", addr:"文锦南路1010号B2层2栋（文锦地铁站B口步行90米）", st:"文锦", exit:"B口", line:"9", walk:"~90–114m", tier:1, price:"¥90–150", lat:22.5388, lng:114.1278},
+ {id:105, b:"考拉仓", name:"香格丽苑店", d:"福田", addr:"香蜜湖街道香格丽苑小区E栋B1", st:"侨香", exit:"—", line:"2/8", walk:"~150–190m", tier:1, price:"¥100–150", lat:22.5475, lng:114.0125},
+ {id:106, b:"考拉仓", name:"今日家园店", d:"罗湖", addr:"东昌路78号今日家园（东湖路与东昌路交汇）", st:"布心", exit:"—", line:"5", walk:"~180m", tier:1, price:"¥90–150", lat:22.5700, lng:114.1345},
+ {id:107, b:"考拉仓", name:"缤纷假日豪园店", d:"南山", addr:"南光路112号缤纷假日豪园A座B1层电梯口", st:"南山书城", exit:"—", line:"9", walk:"~267m", tier:1, price:"¥100–150", lat:22.5180, lng:113.9245},
+ {id:108, b:"考拉仓", name:"星河国际二期店", d:"福田", addr:"福华三路269号星河国际B1口B2层", st:"购物公园", exit:"E口", line:"1/3", walk:"~270–350m", tier:1, price:"¥100–150", lat:22.5350, lng:114.0555},
+ {id:109, b:"考拉仓", name:"合正瑞园店", d:"福田", addr:"八卦四路18号合正瑞园东座负一楼", st:"红岭北", exit:"A口", line:"7/9", walk:"~272–340m", tier:1, price:"¥100–150", lat:22.5605, lng:114.0985},
+ {id:110, b:"考拉仓", name:"信和自由广场店", d:"南山", addr:"南海大道2088号信和自由广场金牛座负3层", st:"南油", exit:"F1口", line:"9/12", walk:"~300m", tier:1, price:"¥100–150", lat:22.5135, lng:113.9275},
+ {id:111, b:"考拉仓", name:"香蜜时代店", d:"福田", addr:"侨香路2026号香蜜时代豪庭负2楼", st:"侨香", exit:"—", line:"2/8", walk:"~349m", tier:1, price:"¥100–150", lat:22.5480, lng:114.0155},
+ {id:112, b:"考拉仓", name:"新德家园店", d:"南山", addr:"前海路3001号新德家园D座B栋B2层电梯口旁", st:"大新", exit:"C2口", line:"1", walk:"~351–440m", tier:2, price:"¥100–150", lat:22.5295, lng:113.9160},
+ {id:113, b:"考拉仓", name:"合正汇一店", d:"宝安", addr:"天虹商场负一楼9号门左侧（西乡地铁站B口步行390米）", st:"西乡", exit:"B口", line:"1", walk:"~390m", tier:2, price:"¥70–130", lat:22.5625, lng:113.8715},
+ {id:114, b:"考拉仓", name:"合正荣悦店", d:"罗湖", addr:"合正荣悦小区1A栋负2层", st:"翠竹", exit:"—", line:"3", walk:"~400m", tier:2, price:"¥90–150", lat:22.5608, lng:114.1235},
+ {id:115, b:"考拉仓", name:"潜龙曼海宁南区店", d:"龙华", addr:"白玉街与新区大道交叉口东 曼海宁花园南区3栋B1", st:"上塘", exit:"—", line:"4", walk:"~418m", tier:2, price:"¥70–130", lat:22.6355, lng:114.0150},
+ {id:116, b:"考拉仓", name:"德意名居店", d:"南山", addr:"西丽湖路4221号德意名居2栋负一层", st:"丽山/西丽湖", exit:"—", line:"7", walk:"~420m", tier:2, price:"¥100–150", lat:22.5910, lng:113.9600},
+ {id:117, b:"考拉仓", name:"蜜园店", d:"福田", addr:"新洲三街与新洲八街交汇处蜜园B座B2", st:"沙尾", exit:"C口", line:"7", walk:"~350–480m", tier:2, price:"¥100–150", lat:22.5310, lng:114.0455},
+ {id:118, b:"考拉仓", name:"米兰第二季店", d:"南山", addr:"花果路32号", st:"东角头", exit:"—", line:"2", walk:"~508m", tier:2, price:"¥100–150", lat:22.4900, lng:113.9180},
+ {id:119, b:"考拉仓", name:"友邻公寓三期店", d:"南山", addr:"桃园路5号", st:"桃园", exit:"—", line:"1/12", walk:"~518m", tier:2, price:"¥100–150", lat:22.5345, lng:113.9310},
+ {id:120, b:"考拉仓", name:"潜龙曼海宁北区店", d:"龙华", addr:"大道与和平路交汇处东侧 曼海宁北区B2楼2栋", st:"上塘", exit:"—", line:"4", walk:"~519m", tier:2, price:"¥70–130", lat:22.6385, lng:114.0175},
+ {id:121, b:"考拉仓", name:"国都花园店", d:"龙岗", addr:"布吉 金利路27号", st:"长龙/布吉", exit:"—", line:"5/3", walk:"~521–533m", tier:2, price:"¥60–120", lat:22.5980, lng:114.1145},
+ {id:122, b:"考拉仓", name:"中信湾上六座店", d:"宝安", addr:"悦和路8号", st:"碧海湾", exit:"—", line:"11", walk:"~547m", tier:2, price:"¥70–130", lat:22.5570, lng:113.8530},
+ {id:123, b:"考拉仓", name:"景园大厦店", d:"罗湖", addr:"爱国路3034号", st:"怡景", exit:"—", line:"5", walk:"~561m", tier:3, price:"¥90–150", lat:22.5630, lng:114.1350},
+ {id:124, b:"考拉仓", name:"水榭春天花园店", d:"龙华", addr:"民治 绿景路 水榭春天花园10栋B3层", st:"红山", exit:"—", line:"4", walk:"~600m", tier:3, price:"¥70–130", lat:22.6240, lng:114.0275},
+ {id:125, b:"考拉仓", name:"香蜜苑店", d:"福田", addr:"北环大道7087（香蜜原著1栋B198号旁）", st:"香蜜", exit:"—", line:"2/8", walk:"~625–642m", tier:3, price:"¥100–150", lat:22.5460, lng:114.0260},
+ {id:126, b:"考拉仓", name:"蟠龙居店", d:"宝安", addr:"新安 新城大道58区蟠龙居C栋地下", st:"西乡", exit:"—", line:"1", walk:"~654–690m", tier:3, price:"¥70–130", lat:22.5680, lng:113.8660},
+ {id:127, b:"考拉仓", name:"京光海景花园店", d:"南山", addr:"兴南路50号A栋13号仓库", st:"南油", exit:"—", line:"9", walk:"~659m", tier:3, price:"¥100–150", lat:22.5080, lng:113.9265},
+ {id:128, b:"考拉仓", name:"君临天下店", d:"福田", addr:"高尔夫俱乐部以南30米君临天下A座B2", st:"石厦/沙尾", exit:"—", line:"3/7", walk:"~0.5–0.7km", tier:3, price:"¥100–150", lat:22.5265, lng:114.0470},
+ {id:129, b:"考拉仓", name:"绿景1866南区店", d:"龙华", addr:"民治街道绿景1866南区B2栋地下二层", st:"红山", exit:"—", line:"4/6", walk:"~752–766m", tier:3, price:"¥70–130", lat:22.6170, lng:114.0330},
+ {id:130, b:"考拉仓", name:"国展苑店", d:"龙岗", addr:"布吉 吉荣路国展苑停车场负一楼", st:"布吉", exit:"—", line:"3/5/14", walk:"~770m", tier:3, price:"¥60–120", lat:22.6040, lng:114.1230},
+ {id:131, b:"考拉仓", name:"国都高尔夫花园二期店", d:"福田", addr:"新沙路8号国都高尔夫花园二期地下B座B2", st:"购物公园/石厦", exit:"—", line:"1/3/7", walk:"~800m", tier:3, price:"¥100–150", lat:22.5300, lng:114.0490},
+ {id:132, b:"考拉仓", name:"湾美花园店", d:"宝安", addr:"海城路湾美花园8栋A座地下B2", st:"坪洲", exit:"—", line:"1", walk:"est. 0.4–0.6km", tier:4, price:"¥70–130", lat:22.5570, lng:113.8765},
+ {id:133, b:"考拉仓", name:"泊寓茶光店", d:"南山", addr:"西丽 德运物流大楼", st:"茶光", exit:"—", line:"7", walk:"est. ~0.5km", tier:4, price:"¥100–150", lat:22.5735, lng:113.9440},
+
+ /* ---------- 安东易 11（官网位置分布） ---------- */
+ {id:201, b:"安东易", name:"安东易·南山侨城店", d:"南山", addr:"侨香路4068号智慧广场D栋BM-15", st:"侨城北/侨香", exit:"—", line:"2", walk:"≈0.6–0.9km（估）", tier:4, price:"¥100–150", lat:22.5420, lng:113.9950, est:true},
+ {id:202, b:"安东易", name:"安东易·罗湖店", d:"罗湖", addr:"渔民村路34号花田工业大厦5楼", st:"鹿丹村/罗湖", exit:"—", line:"9/1", walk:"≈0.5–0.8km（估）", tier:4, price:"¥90–140", lat:22.5330, lng:114.1100, est:true},
+ {id:203, b:"安东易", name:"安东易·龙华店", d:"龙华", addr:"民治街道上芬社区第五工业区一区70号4楼", st:"上塘/龙胜", exit:"—", line:"4", walk:"≈0.8–1.2km（估）", tier:4, price:"¥70–120", lat:22.6380, lng:114.0230, est:true},
+ {id:204, b:"安东易", name:"安东易·南山店", d:"南山", addr:"南山大道3185号5楼", st:"大新/南山", exit:"—", line:"1/12", walk:"≈0.6–0.9km（估）", tier:4, price:"¥100–150", lat:22.5310, lng:113.9220, est:true},
+ {id:205, b:"安东易", name:"安东易·西丽店", d:"南山", addr:"牛成村路牛成221大厦3楼", st:"大学城/西丽湖", exit:"—", line:"5/7", walk:"≈1.0–1.4km（估）", tier:4, price:"¥90–140", lat:22.5970, lng:113.9550, est:true},
+ {id:206, b:"安东易", name:"安东易·蛇口店", d:"南山", addr:"蛇口东角头工业区B栋602", st:"东角头", exit:"—", line:"2", walk:"≈0.6–0.9km（估）", tier:4, price:"¥100–150", lat:22.4880, lng:113.9120, est:true},
+ {id:207, b:"安东易", name:"安东易·宝安店", d:"宝安", addr:"西乡街道固兴社区明金海工业园D栋3楼302", st:"固戍", exit:"—", line:"1", walk:"≈1.0–1.5km（估）", tier:4, price:"¥70–120", lat:22.5830, lng:113.8650, est:true},
+ {id:208, b:"安东易", name:"安东易·福田店", d:"福田", addr:"沙头街道泰然四路24号中联大厦5楼507", st:"车公庙", exit:"A/C口", line:"1/7/9/11", walk:"≈0.3–0.5km（估）", tier:4, price:"¥100–150", lat:22.5330, lng:114.0260, est:true},
+ {id:209, b:"安东易", name:"安东易·笋岗店", d:"罗湖", addr:"梅园路12号笋岗仓库403栋7楼", st:"笋岗", exit:"—", line:"7/9", walk:"≈0.5–0.8km（估）", tier:4, price:"¥90–140", lat:22.5630, lng:114.1190, est:true},
+ {id:210, b:"安东易", name:"安东易·南山高新园店", d:"南山", addr:"粤海街道高新区南一道17号华大科技北座2楼202", st:"高新园", exit:"—", line:"1", walk:"≈0.5–0.8km（估）", tier:4, price:"¥100–150", lat:22.5380, lng:113.9470, est:true},
+ {id:211, b:"安东易", name:"安东易·龙岗店", d:"龙岗", addr:"龙城街道龙平西路4号", st:"吉祥/龙城广场", exit:"—", line:"3", walk:"≈1.2–1.8km（估）", tier:4, price:"¥60–110", lat:22.7270, lng:114.2450, est:true},
+
+ /* ---------- 大众迷你仓 24（2020 列表，需复核） ---------- */
+ {id:301, b:"大众迷你仓", name:"大众·白石龙店", d:"龙华", addr:"新区大道与石龙路交叉 中航阳光新苑（4号线白石龙站B口直行100米）", st:"白石龙", exit:"B口", line:"4", walk:"~100m", tier:4, price:"¥80–130", lat:22.6170, lng:114.0430, est:true},
+ {id:302, b:"大众迷你仓", name:"大众·沙嘴3店", d:"福田", addr:"福强路3018号绿景花园（7号线沙尾站D出口50米）", st:"沙尾", exit:"D口", line:"7", walk:"~50m", tier:4, price:"¥100–150", lat:22.5280, lng:114.0440, est:true},
+ {id:303, b:"大众迷你仓", name:"大众·红岭北店", d:"福田", addr:"八卦岭四路12号利嘉大厦6层", st:"红岭北", exit:"—", line:"7/9", walk:"≈0.3–0.5km（估）", tier:4, price:"¥100–150", lat:22.5590, lng:114.1030, est:true},
+ {id:304, b:"大众迷你仓", name:"大众·红岭北智能迷你仓", d:"福田", addr:"八卦岭四路12号利嘉大厦5层", st:"红岭北", exit:"—", line:"7/9", walk:"≈0.3–0.5km（估）", tier:4, price:"¥100–150", lat:22.5590, lng:114.1032, est:true},
+ {id:305, b:"大众迷你仓", name:"大众·车公庙店", d:"福田", addr:"车公庙泰然七路210栋东座7楼7D", st:"车公庙", exit:"—", line:"1/7/9/11", walk:"≈0.3–0.6km（估）", tier:4, price:"¥100–150", lat:22.5350, lng:114.0270, est:true},
+ {id:306, b:"大众迷你仓", name:"大众·海月店", d:"南山", addr:"中心路266号曦湾华府A座负一层停车场", st:"海月", exit:"—", line:"2", walk:"≈0.4–0.7km（估）", tier:4, price:"¥100–150", lat:22.5050, lng:113.9300, est:true},
+ {id:307, b:"大众迷你仓", name:"大众·侨香③店", d:"南山", addr:"侨深路13号东方科技园华科大厦3楼", st:"侨城北", exit:"—", line:"2", walk:"≈0.6–1.0km（估）", tier:4, price:"¥100–150", lat:22.5450, lng:113.9980, est:true},
+ {id:308, b:"大众迷你仓", name:"大众·马家龙店", d:"南山", addr:"虹步路马家龙工业区15栋4楼", st:"桃园/大新", exit:"—", line:"1/12", walk:"≈0.7–1.0km（估）", tier:4, price:"¥100–150", lat:22.5480, lng:113.9300, est:true},
+ {id:309, b:"大众迷你仓", name:"大众·沙头角店", d:"盐田", addr:"恩上路115号东顺田心工业楼6楼", st:"沙头角", exit:"—", line:"8", walk:"≈0.6–1.0km（估）", tier:4, price:"¥80–130", lat:22.5560, lng:114.2280, est:true},
+ {id:310, b:"大众迷你仓", name:"大众·西丽店", d:"南山", addr:"官龙村第一工业区H栋3楼", st:"西丽/茶光", exit:"—", line:"5/7", walk:"≈0.6–1.0km（估）", tier:4, price:"¥90–140", lat:22.5870, lng:113.9450, est:true},
+ {id:311, b:"大众迷你仓", name:"大众·布吉店", d:"龙岗", addr:"布吉宝丽路100号2层", st:"布吉", exit:"—", line:"3/5/14", walk:"≈0.4–0.8km（估）", tier:4, price:"¥60–110", lat:22.6030, lng:114.1280, est:true},
+ {id:312, b:"大众迷你仓", name:"大众·兴华店", d:"南山", addr:"蛇口工业六路兴华工业大厦8栋4C", st:"水湾/东角头", exit:"—", line:"2", walk:"≈0.6–0.9km（估）", tier:4, price:"¥100–150", lat:22.4870, lng:113.9190, est:true},
+ {id:313, b:"大众迷你仓", name:"大众·福星店", d:"福田", addr:"福景路广东边防大厦负一层", st:"岗厦/福民", exit:"—", line:"1/10", walk:"≈0.5–0.8km（估）", tier:4, price:"¥100–150", lat:22.5320, lng:114.0620, est:true},
+ {id:314, b:"大众迷你仓", name:"大众·八卦岭②店", d:"福田", addr:"八卦岭工业区615栋6楼西侧", st:"八卦岭", exit:"—", line:"7", walk:"≈0.3–0.6km（估）", tier:4, price:"¥100–150", lat:22.5580, lng:114.1050, est:true},
+ {id:315, b:"大众迷你仓", name:"大众·华强北店", d:"福田", addr:"华强北振兴路华发大厦676", st:"华强北", exit:"—", line:"1/2/7", walk:"≈0.2–0.5km（估）", tier:4, price:"¥100–150", lat:22.5460, lng:114.0860, est:true},
+ {id:316, b:"大众迷你仓", name:"大众·彩田店", d:"福田", addr:"福中路海连大厦连云阁负一楼（华润万家彩田店旁）", st:"莲花村/岗厦北", exit:"—", line:"3/10/11", walk:"≈0.5–0.8km（估）", tier:4, price:"¥100–150", lat:22.5410, lng:114.0630, est:true},
+ {id:317, b:"大众迷你仓", name:"大众·西乡店", d:"宝安", addr:"宝安大道4004号银田文乐商务中心三楼307", st:"西乡/坪洲", exit:"—", line:"1", walk:"≈0.9–1.3km（估）", tier:4, price:"¥70–120", lat:22.5710, lng:113.8720, est:true},
+ {id:318, b:"大众迷你仓", name:"大众·民治店", d:"龙华", addr:"布龙路与明珠支路交汇 深惠科技园三层", st:"民治", exit:"—", line:"5", walk:"≈0.8–1.2km（估）", tier:4, price:"¥70–120", lat:22.6220, lng:114.0400, est:true},
+ {id:319, b:"大众迷你仓", name:"大众·上川店", d:"宝安", addr:"35区同昌路5号3楼", st:"上川", exit:"—", line:"5", walk:"≈0.6–1.0km（估）", tier:4, price:"¥70–120", lat:22.5750, lng:113.8930, est:true},
+ {id:320, b:"大众迷你仓", name:"大众·布心店", d:"罗湖", addr:"太白路1038号安琪大厦6楼", st:"布心", exit:"—", line:"5", walk:"≈0.5–0.9km（估）", tier:4, price:"¥90–140", lat:22.5780, lng:114.1280, est:true},
+ {id:321, b:"大众迷你仓", name:"大众·莲塘店", d:"罗湖", addr:"国威路莲塘第一工业区135栋6楼", st:"莲塘", exit:"—", line:"2", walk:"≈0.6–1.0km（估）", tier:4, price:"¥80–130", lat:22.5660, lng:114.1740, est:true},
+ {id:322, b:"大众迷你仓", name:"大众·笋岗店", d:"罗湖", addr:"笋岗桃园路与梨园路交汇 813栋南座2楼", st:"笋岗", exit:"—", line:"7/9", walk:"≈0.4–0.8km（估）", tier:4, price:"¥90–140", lat:22.5620, lng:114.1210, est:true},
+ {id:323, b:"大众迷你仓", name:"大众·草埔店", d:"罗湖", addr:"金稻田路万城工业区二栋三楼东侧", st:"草埔", exit:"—", line:"3", walk:"≈0.6–1.0km（估）", tier:4, price:"¥80–130", lat:22.5830, lng:114.1170, est:true},
+ {id:324, b:"大众迷你仓", name:"大众·蛇口①②店", d:"南山", addr:"蛇口工业三路华达工业大厦三楼/四楼", st:"水湾", exit:"—", line:"2", walk:"≈0.7–1.1km（估）", tier:4, price:"¥100–150", lat:22.4890, lng:113.9170, est:true},
+
+ /* ---------- CBD迷你仓 4 ---------- */
+ {id:401, b:"CBD迷你仓", name:"CBD·红岭北网点", d:"福田", addr:"红岭北路（具体门牌以小程序为准）", st:"红岭北", exit:"—", line:"7/9", walk:"≈0.3–0.6km（估）", tier:4, price:"¥66–99", lat:22.5600, lng:114.1000, est:true},
+ {id:402, b:"CBD迷你仓", name:"CBD·老街网点", d:"罗湖", addr:"深南东路（老街商圈）", st:"老街", exit:"—", line:"1/3", walk:"≈0.3–0.6km（估）", tier:4, price:"¥66–99", lat:22.5450, lng:114.1180, est:true},
+ {id:403, b:"CBD迷你仓", name:"CBD·天安云谷网点", d:"龙岗", addr:"坂田 天安云谷园区", st:"岗头/坂田", exit:"—", line:"10/5", walk:"≈0.5–1.0km（估）", tier:4, price:"¥60–95", lat:22.6600, lng:114.0620, est:true},
+ {id:404, b:"CBD迷你仓", name:"CBD·华南城网点", d:"龙岗", addr:"平湖 华南城", st:"华南城/平湖", exit:"—", line:"10", walk:"≈0.6–1.2km（估）", tier:4, price:"¥55–90", lat:22.6790, lng:114.1280, est:true},
+
+ /* ---------- 乐存乐库 4 ---------- */
+ {id:501, b:"乐存乐库", name:"乐存乐库·八卦岭店", d:"福田", addr:"八卦岭工业区429栋东侧4楼", st:"八卦岭", exit:"—", line:"7", walk:"≈0.3–0.6km（估）", tier:4, price:"¥90–150", lat:22.5570, lng:114.1030, est:true},
+ {id:502, b:"乐存乐库", name:"乐存乐库·车公庙店", d:"福田", addr:"车公庙工业区泰然工贸园二区205栋西座7楼", st:"车公庙", exit:"—", line:"1/7/9/11", walk:"≈0.3–0.6km（估）", tier:4, price:"¥90–150", lat:22.5350, lng:114.0260, est:true},
+ {id:503, b:"乐存乐库", name:"乐存乐库·南山店", d:"南山", addr:"马家龙大新路金龙工业城64栋3楼", st:"桃园/大新", exit:"—", line:"1/12", walk:"≈0.7–1.0km（估）", tier:4, price:"¥90–150", lat:22.5490, lng:113.9290, est:true},
+ {id:504, b:"乐存乐库", name:"乐存乐库·蛇口店", d:"南山", addr:"蛇口工业六路兴华工业大厦8栋2楼", st:"水湾/东角头", exit:"—", line:"2", walk:"≈0.6–0.9km（估）", tier:4, price:"¥90–150", lat:22.4870, lng:113.9195, est:true},
+
+ /* ---------- 其他本地仓 ---------- */
+ {id:601, b:"其他", name:"好方便·龙华上塘店", d:"龙华", addr:"上塘东路第五工业区（壹方天地商圈）", st:"上塘", exit:"—", line:"4", walk:"≈0.8–1.2km（估）", tier:4, price:"¥80–140", lat:22.6360, lng:114.0200, est:true},
+ {id:602, b:"其他", name:"万物仓（原万科）— 需小程序确认", d:"南山", addr:"公司注册地 桃源街道长源社区（社区仓点位以小程序为准）", st:"—", exit:"—", line:"—", walk:"—", tier:4, price:"¥90–150", lat:22.5800, lng:113.9700, est:true}
+];
+
+/* ===== STATE ===== */
+const state = {q:"", tier:0, brand:"", district:"", line:""};
+const $ = id => document.getElementById(id);
+const elList=$("list"), elCount=$("count"), elStats=$("stats"), elMap=$("map");
+
+/* ===== HEADER STATS ===== */
+(function stats(){
+  const total=DATA.length, near=DATA.filter(s=>s.tier===1).length;
+  const brands=new Set(DATA.map(s=>s.b)).size, dists=new Set(DATA.map(s=>s.d)).size;
+  elStats.innerHTML =
+    `<div class="stat"><b>${total}</b>门店</div>
+     <div class="stat"><b>${brands}</b>品牌</div>
+     <div class="stat"><b>${dists}</b>区域</div>
+     <div class="stat"><b>${near}</b>考拉出站≤350m</div>`;
+})();
+
+/* ===== LEGEND + BRAND CARDS ===== */
+(function legend(){
+  $("legend").innerHTML = Object.keys(BCOLOR).map(b=>`<span><i class="sw" style="background:${BCOLOR[b]}"></i>${b}</span>`).join("");
+  $("brands").innerHTML = BRAND_INFO.map(x=>`<div class="bcard">
+      <h4><i class="sw" style="background:${BCOLOR[x.b]}"></i>${x.b}</h4>
+      <div><b>${x.n}</b></div>
+      <div style="margin-top:4px">💰 ${x.price}</div>
+      <div style="margin-top:4px">📄 ${x.lease}</div>
+      <div class="meta">${x.note}</div>
+    </div>`).join("");
+  const dists=[...new Set(DATA.map(s=>s.d))].sort();
+  $("gaps").innerHTML = `<b>覆盖度：</b>有网点 ${dists.length} 个区（${dists.join(" / ")}）。<br>
+    <b>无连锁网点：</b>光明、坪山、大鹏、龙华观澜/大浪、宝安沙井/松岗 — 这些片区只能选本地仓或按“上门取件+集中仓”模式（顺丰城市迷你仓 2026 起在广深推进，深圳站点未公开）。<br>
+    <b>密集区：</b>福田八卦岭–车公庙、南山蛇口–南油–马家龙、罗湖笋岗–布心–莲塘 三带；跨品牌可比的只有这三带。<br>
+    <b>比价要点：</b>同 1m³ 考拉 ¥200–400/月 vs CBD 小仓 ¥199/月起 & 优惠 ¥66–99/m³ vs 大众蛇口 ¥128/m³ —— 先定地铁口，再比 “每 m³ × 计费月数 × 折扣”，最后算上门搬运费。`;
+})();
+
+/* ===== BUILD FILTERS ===== */
+(function buildFilters(){
+  const ds=[...new Set(DATA.map(s=>s.d))];
+  const dsel=$("district");
+  ds.forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=x;dsel.appendChild(o);});
+  const bsel=$("brand");
+  Object.keys(BCOLOR).forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=x;bsel.appendChild(o);});
+  const lines=[...new Set(DATA.flatMap(s=>s.line.split("/")))].filter(x=>x!=="—").sort((a,b)=>a-b);
+  const lsel=$("line");
+  lines.forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent="Line "+x;lsel.appendChild(o);});
+})();
+
+/* ===== FILTER MATCH ===== */
+function matches(s){
+  if(state.tier && s.tier!==state.tier) return false;
+  if(state.brand && s.b!==state.brand) return false;
+  if(state.district && s.d!==state.district) return false;
+  if(state.line && !s.line.split("/").includes(state.line)) return false;
+  if(state.q){
+    const hay=[s.name,s.b,s.d,s.addr,s.st,s.exit,s.line,s.price,s.walk].join(" ").toLowerCase();
+    if(!hay.includes(state.q.toLowerCase())) return false;
+  }
+  return true;
+}
+
+/* ===== CARD HTML ===== */
+function cardHTML(s){
+  const bc=BCOLOR[s.b]||"#94a3b8";
+  const exit = s.exit && s.exit!=="—" ? `· <span class="exit">${s.exit}</span>` : "";
+  const est = s.est ? `<span class="estflag">估</span>` : "";
+  return `<div class="card" data-id="${s.id}" style="border-left-color:${bc}">
+    <div class="top"><span class="brandtag" style="background:${bc}">${s.b}</span><span class="dist">${s.d}</span></div>
+    <h3>${s.name}${est}</h3>
+    <div class="metro">🚇 <b>${s.st}</b> ${exit} · Line ${s.line} <span class="walk">${s.walk}</span></div>
+    <div class="pricerow">💰 ${s.price} 元/m³/月（参考）</div>
+    <div class="addr">${s.addr}</div>
+  </div>`;
+}
+
+/* ===== MAP (Leaflet) ===== */
+let map=null, layer=null, markers={}, mapReady=false;
+function initMap(){
+  if(window.__leafletFailed || typeof L==="undefined"){
+    renderFallback(); return;
+  }
+  map = L.map("map",{scrollWheelZoom:true}).setView([22.555,114.045],11);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+    maxZoom:19, attribution:"© OpenStreetMap contributors"
+  }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  DATA.forEach(s=>{
+    const bc=BCOLOR[s.b]||"#94a3b8";
+    const m=L.circleMarker([s.lat,s.lng],{
+      radius: s.tier===1?9:7, color:"#0b1220", weight:2, fillColor:bc, fillOpacity:0.95
+    });
+    m.bindPopup(popupHTML(s),{maxWidth:290});
+    m.on("click",()=>highlight(s.id,false));
+    markers[s.id]=m;
+  });
+  mapReady=true;
+}
+function popupHTML(s){
+  const bc=BCOLOR[s.b]||"#94a3b8";
+  const exit = s.exit && s.exit!=="—" ? ` · ${s.exit}` : " · 就近出口";
+  return `<b>${s.name}</b><br><span style="background:${bc};color:#0b1220;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700">${s.b}</span><br>
+    🚇 <span class="pop-m">${s.st}站${exit}</span> · Line ${s.line}<br>
+    🚶 ${s.walk}<br>
+    💰 ${s.price} 元/m³/月（参考）<br>
+    <span style="color:#64748b">${s.d} · ${s.addr}</span>${s.est?'<br><span style="color:#f59e0b;font-size:11.5px">坐标为街道/园区级近似，去前请按地址核对</span>':''}`;
+}
+
+/* ===== FALLBACK SVG MAP ===== */
+function renderFallback(){
+  elMap.innerHTML='<div style="padding:18px;color:#96a6bd;font-size:13px">地图库未能加载（可能离线）。已切换为示意点位图 —— 搜索与列表仍可用，点击圆点查看指引。</div><div id="fbWrap" style="height:calc(100% - 60px)"></div>';
+  elMap.style.background="#0e1729";
+}
+function fallbackUpdate(list){
+  const wrap=document.getElementById("fbWrap"); if(!wrap) return;
+  const W=820,H=560,pad=46;
+  const lats=DATA.map(s=>s.lat), lngs=DATA.map(s=>s.lng);
+  const minLat=Math.min(...lats)-0.008,maxLat=Math.max(...lats)+0.008;
+  const minLng=Math.min(...lngs)-0.008,maxLng=Math.max(...lngs)+0.008;
+  const x=lng=>pad+(lng-minLng)/(maxLng-minLng)*(W-2*pad);
+  const y=lat=>pad+(maxLat-lat)/(maxLat-minLat)*(H-2*pad);
+  const ids=new Set(list.map(s=>s.id));
+  let dots="";
+  DATA.forEach(s=>{
+    const on=ids.has(s.id), bc=BCOLOR[s.b]||"#94a3b8";
+    dots += `<circle class="fb-dot" cx="${x(s.lng).toFixed(1)}" cy="${y(s.lat).toFixed(1)}" r="${on?(s.tier===1?9:7):5}"
+      fill="${on?bc:'#334155'}" stroke="#0b1220" stroke-width="2" data-id="${s.id}"
+      style="opacity:${on?0.95:0.35}" />`;
+  });
+  wrap.innerHTML=`<svg class="fallback-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+     <rect x="0" y="0" width="${W}" height="${H}" fill="#0e1729"/>
+     <text x="${pad}" y="26" fill="#5b6b82" font-size="13">示意点位图（非精确比例）· 点击圆点查看</text>
+     ${dots}
+   </svg><div id="fbInfo" style="position:absolute;left:12px;bottom:12px;max-width:70%;background:#12233f;border:1px solid #2b3a55;border-radius:10px;padding:10px 12px;font-size:12.5px;display:none"></div>`;
+  wrap.querySelectorAll(".fb-dot").forEach(c=>{
+    c.addEventListener("click",()=>{
+      const s=DATA.find(z=>z.id==c.getAttribute("data-id"));
+      const info=document.getElementById("fbInfo");
+      info.style.display="block";
+      info.innerHTML=`<b>${s.name}</b> · ${s.b}<br>🚇 ${s.st}站${s.exit&&s.exit!=="—"?" · "+s.exit:""} · Line ${s.line}<br>🚶 ${s.walk} · 💰 ${s.price} 元/m³/月<br><span style="color:#94a3b8">${s.addr}</span>`;
+      highlight(s.id,false);
+    });
+  });
+}
+
+/* ===== RENDER ===== */
+function render(){
+  const list=DATA.filter(matches);
+  elCount.textContent=`显示 ${list.length} / ${DATA.length} 家门店`;
+  elList.innerHTML=list.length?list.map(cardHTML).join(""):`<div class="empty">没有匹配的门店，试试其他关键词或清除筛选。</div>`;
+  if(mapReady){
+    layer.clearLayers();
+    list.forEach(s=>layer.addLayer(markers[s.id]));
+  } else {
+    fallbackUpdate(list);
+  }
+}
+
+/* ===== HIGHLIGHT ===== */
+function highlight(id, panMap){
+  document.querySelectorAll(".card.active").forEach(c=>c.classList.remove("active"));
+  const card=elList.querySelector(`.card[data-id="${id}"]`);
+  if(card){ card.classList.add("active"); card.scrollIntoView({behavior:"smooth",block:"nearest"}); }
+  if(mapReady && panMap!==false){
+    const s=DATA.find(z=>z.id===id), m=markers[id];
+    if(!layer.hasLayer(m)) layer.addLayer(m);
+    map.setView([s.lat,s.lng],15,{animate:true});
+    m.openPopup();
+  }
+}
+
+/* ===== EVENTS ===== */
+$("q").addEventListener("input",e=>{state.q=e.target.value.trim();render();});
+$("brand").addEventListener("change",e=>{state.brand=e.target.value;render();});
+$("district").addEventListener("change",e=>{state.district=e.target.value;render();});
+$("line").addEventListener("change",e=>{state.line=e.target.value;render();});
+$("tiers").addEventListener("click",e=>{
+  const b=e.target.closest(".tbtn"); if(!b) return;
+  document.querySelectorAll("#tiers .tbtn").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");
+  state.tier=parseInt(b.dataset.tier,10);
+  render();
+});
+elList.addEventListener("click",e=>{
+  const c=e.target.closest(".card"); if(!c) return;
+  highlight(parseInt(c.dataset.id,10), true);
+});
+
+/* ===== INIT ===== */
+initMap();
+render();
+</script>
+</body>
+</html>
